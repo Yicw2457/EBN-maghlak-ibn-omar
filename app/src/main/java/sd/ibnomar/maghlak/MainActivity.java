@@ -24,6 +24,9 @@ import android.print.PrintManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -51,6 +54,16 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         db = new StoreDb(this);
         showLogin();
+    }
+
+    private void scanBarcode(EditText destination) {
+        GmsBarcodeScanning.getClient(this).startScan()
+                .addOnSuccessListener((Barcode barcode) -> {
+                    if (barcode.getRawValue() == null || barcode.getRawValue().trim().isEmpty())
+                        toast("لم يتم العثور على قيمة باركود");
+                    else destination.setText(barcode.getRawValue());
+                })
+                .addOnFailureListener(error -> toast("تعذر تشغيل ماسح الباركود: " + error.getLocalizedMessage()));
     }
 
     @Override protected void onDestroy() {
@@ -258,7 +271,11 @@ public final class MainActivity extends Activity {
         EditText sale = numberField("سعر البيع", p == null ? "0" : String.valueOf(p.salePrice));
         EditText floor = numberField("أقل سعر مسموح", p == null ? "0" : String.valueOf(p.minPrice));
         EditText alert = numberField("حد تنبيه المخزون", p == null ? "0" : String.valueOf(p.lowStock));
-        for (EditText e : new EditText[]{name, category, brand, code, unit, alternateUnit, alternateFactor, stock, purchase, sale, floor, alert}) form.addView(e);
+        for (EditText e : new EditText[]{name, category, brand, code}) form.addView(e);
+        Button scan = button("مسح الباركود بالكاميرا");
+        form.addView(scan);
+        for (EditText e : new EditText[]{unit, alternateUnit, alternateFactor, stock, purchase, sale, floor, alert}) form.addView(e);
+        scan.setOnClickListener(v -> scanBarcode(code));
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(p == null ? "إضافة صنف" : "تعديل صنف")
                 .setView(form).setNegativeButton("إلغاء", null).setPositiveButton("حفظ", null).create();
         dialog.setOnShowListener(x -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
