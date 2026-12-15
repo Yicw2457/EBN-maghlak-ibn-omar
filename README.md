@@ -15,7 +15,7 @@
 - تصدير CSV يفتحه Excel، وملخص PDF، ونسخ/استعادة قاعدة SQLite من منتقي ملفات Android.
 - مشاركة الفاتورة كنص إلى WhatsApp والطباعة عبر خدمة الطباعة في Android.
 - مسح الباركود بالكاميرا عبر Google Code Scanner (يتطلب Google Play Services على الهاتف).
-- اختبارات وحدة للحسابات والتحويلات، واختبار Android آلي لتدفق الشراء والبيع والتحصيل والمرتجع، وسير عمل GitHub Actions لتثبيت APK وتشغيله على المحاكي ونشره كـ artifact.
+- اختبارات وحدة للحسابات والتحويلات، واختبار Android آلي لتدفق الشراء والبيع والتحصيل والمرتجع، وسير عمل GitHub Actions لبناء APK ونشره كـ artifact. اختبار المحاكي اختياري ويتطلب runner يدعم المحاكاة.
 
 ## إعدادات Firebase والوظائف المتبقية
 
@@ -29,7 +29,7 @@
 
 ## البناء
 
-يبني GitHub Actions تلقائياً على `push` إلى `main` أو طلب سحب، ويمكن تشغيله يدوياً من تبويب Actions. يثبت runner إصدار JDK 17 وGradle 8.11.1 وAndroid SDK 35، ويشغّل اختبارات الوحدة ثم يثبت APK ويشغله في Android Emulator:
+يبني GitHub Actions تلقائياً على `push` إلى `main` أو طلب سحب، ويمكن تشغيله يدوياً من تبويب Actions. يثبت runner إصدار JDK 17 وGradle 8.11.1 وAndroid SDK 35، ويشغّل اختبارات الوحدة ويبني APK. اختبار المحاكي الآلي اختياري عبر متغير المستودع `RUN_ANDROID_EMULATOR=true`؛ runner الحالي لا يوفّر KVM، ولذلك تعذّر إكمال تشغيل المحاكي فيه. عند تفعيل المتغير على runner يدعم المحاكاة، يشغّل CI اختبار SQLite الآلي ويثبت التطبيق ويفتحه.
 
 ```sh
 gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
