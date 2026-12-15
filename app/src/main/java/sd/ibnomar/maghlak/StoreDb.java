@@ -32,15 +32,19 @@ final class StoreDb extends SQLiteOpenHelper {
     private void validateProduct(String name, String unit, String alternateUnit, double factor, double stock,
                                  double purchase, double sale, double floor, double alert) {
         if (name.trim().isEmpty() || unit.trim().isEmpty()
-                || !Double.isFinite(factor) || !Double.isFinite(stock) || !Double.isFinite(purchase)
-                || !Double.isFinite(sale) || !Double.isFinite(floor) || !Double.isFinite(alert)
+                || !finite(factor) || !finite(stock) || !finite(purchase)
+                || !finite(sale) || !finite(floor) || !finite(alert)
                 || factor <= 0 || stock < 0 || purchase < 0 || sale < 0 || floor < 0 || alert < 0 || floor > sale
                 || (!alternateUnit.trim().isEmpty() && alternateUnit.trim().equals(unit.trim())))
             throw new IllegalArgumentException("بيانات الصنف أو وحداته وأسعاره غير صحيحة");
     }
 
     private void requirePositive(double amount) {
-        if (!Double.isFinite(amount) || amount <= 0) throw new IllegalArgumentException("أدخل مبلغاً صحيحاً");
+        if (!finite(amount) || amount <= 0) throw new IllegalArgumentException("أدخل مبلغاً صحيحاً");
+    }
+
+    private boolean finite(double value) {
+        return !Double.isNaN(value) && !Double.isInfinite(value);
     }
 
     String statement(String table, long personId) {

@@ -7,7 +7,7 @@ final class LedgerMath {
     private LedgerMath() {}
 
     static double stockQuantity(double enteredQuantity, double unitsPerEnteredUnit) {
-        if (!Double.isFinite(enteredQuantity) || !Double.isFinite(unitsPerEnteredUnit)
+        if (!finite(enteredQuantity) || !finite(unitsPerEnteredUnit)
                 || enteredQuantity <= 0 || unitsPerEnteredUnit <= 0)
             throw new IllegalArgumentException("الكمية ومعامل الوحدة يجب أن يكونا أكبر من صفر");
         return BigDecimal.valueOf(enteredQuantity)
@@ -16,7 +16,7 @@ final class LedgerMath {
     }
 
     static double invoiceTotal(double quantity, double unitPrice, double discount) {
-        if (!Double.isFinite(quantity) || !Double.isFinite(unitPrice) || !Double.isFinite(discount)
+        if (!finite(quantity) || !finite(unitPrice) || !finite(discount)
                 || quantity <= 0 || unitPrice < 0 || discount < 0)
             throw new IllegalArgumentException("بيانات الفاتورة غير صحيحة");
         BigDecimal subtotal = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(unitPrice));
@@ -26,9 +26,13 @@ final class LedgerMath {
     }
 
     static double outstanding(double total, double paid) {
-        if (!Double.isFinite(total) || !Double.isFinite(paid) || total < 0 || paid < 0 || paid > total)
+        if (!finite(total) || !finite(paid) || total < 0 || paid < 0 || paid > total)
             throw new IllegalArgumentException("المبلغ المدفوع غير صحيح");
         return BigDecimal.valueOf(total).subtract(BigDecimal.valueOf(paid))
                 .setScale(2, RoundingMode.HALF_UP).doubleValue();
+    }
+
+    private static boolean finite(double value) {
+        return !Double.isNaN(value) && !Double.isInfinite(value);
     }
 }

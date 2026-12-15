@@ -27,4 +27,9 @@ public final class LedgerMathTest {
     public void rejectsDiscountAboveInvoiceSubtotal() {
         LedgerMath.invoiceTotal(1, 10, 11);
     }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsInfiniteUnitConversion() {
+        LedgerMath.stockQuantity(1, Double.POSITIVE_INFINITY);
+    }
 }
