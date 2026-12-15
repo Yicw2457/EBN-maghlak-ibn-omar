@@ -12,10 +12,21 @@ import java.util.List;
 
 final class StoreDb extends SQLiteOpenHelper {
     private static final String DB_NAME = "ibn_omar_store.db";
-    private static final int DB_VERSION = 4;
+    private static final int DB_VERSION = 5;
 
     StoreDb(Context context) {
         super(context, DB_NAME, null, DB_VERSION);
+    }
+
+    String movementHistory(long productId) {
+        StringBuilder text = new StringBuilder("حركة المخزون\n");
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT created_at,kind,quantity,stock_after,reference FROM inventory_movements WHERE product_id=? ORDER BY id DESC LIMIT 50",
+                new String[]{String.valueOf(productId)})) {
+            while (c.moveToNext()) text.append(c.getString(0)).append(" · ").append(c.getString(1))
+                    .append(" · ").append(c.getDouble(2)).append(" · الرصيد ").append(c.getDouble(3))
+                    .append(" · ").append(c.getString(4)).append('\n');
+        }
+        return text.toString();
     }
 
     private void validateProduct(String name, String unit, String alternateUnit, double factor, double stock,
@@ -76,6 +87,7 @@ final class StoreDb extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE price_history (id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL, purchase_price REAL NOT NULL, sale_price REAL NOT NULL, changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
         db.execSQL("CREATE TABLE returns (id INTEGER PRIMARY KEY, sale_item_id INTEGER NOT NULL, quantity REAL NOT NULL, amount REAL NOT NULL, cash_refund REAL NOT NULL, credit_reduction REAL NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
         db.execSQL("CREATE TABLE account_entries (id INTEGER PRIMARY KEY, party_type TEXT NOT NULL, party_id INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+        db.execSQL("CREATE TABLE inventory_movements (id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL, kind TEXT NOT NULL, quantity REAL NOT NULL, stock_after REAL NOT NULL, reference TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
         db.execSQL("CREATE TABLE sync_outbox (id INTEGER PRIMARY KEY, entity TEXT NOT NULL, entity_id INTEGER NOT NULL, operation TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(entity, entity_id, operation))");
     }
 
@@ -96,6 +108,8 @@ final class StoreDb extends SQLiteOpenHelper {
         }
         if (oldVersion < 4)
             db.execSQL("CREATE TABLE account_entries (id INTEGER PRIMARY KEY, party_type TEXT NOT NULL, party_id INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+        if (oldVersion < 5)
+            db.execSQL("CREATE TABLE inventory_movements (id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL, kind TEXT NOT NULL, quantity REAL NOT NULL, stock_after REAL NOT NULL, reference TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
     }
 
     long addProduct(String name, String category, String brand, String code, String unit,
@@ -111,6 +125,7 @@ final class StoreDb extends SQLiteOpenHelper {
         v.put("min_price", floor); v.put("low_stock", alert);
         long id = db.insertOrThrow("products", null, v);
         recordPrice(db, id, purchase, sale);
+        if (stock > 0) inventoryMovement(db, id, "رصيد افتتاحي", stock, stock, "إضافة صنف");
         queueSync(db, "products", id, "upsert");
         return id;
     }
@@ -131,6 +146,8 @@ final class StoreDb extends SQLiteOpenHelper {
         v.put("min_price", floor); v.put("low_stock", alert);
         if (db.update("products", v, "id=?", new String[]{String.valueOf(id)}) != 1)
             throw new IllegalStateException("الصنف غير موجود");
+        if (Double.compare(existing.stock, stock) != 0)
+            inventoryMovement(db, id, "تسوية جرد", stock - existing.stock, stock, "تعديل رصيد الصنف");
         recordPrice(db, id, purchase, sale);
         queueSync(db, "products", id, "upsert");
     }
@@ -213,7 +230,7 @@ final class StoreDb extends SQLiteOpenHelper {
                 item.put("stock_quantity", baseQuantity); item.put("unit_price", line.unitPrice);
                 item.put("cost_price", p.purchasePrice * factor); item.put("unit", saleUnit);
                 db.insertOrThrow("sale_items", null, item);
-                adjustStock(db, line.productId, -baseQuantity);
+                adjustStock(db, line.productId, -baseQuantity, "بيع", invoiceNo);
             }
             if (paid > 0) cash(db, "sale", paid, "فاتورة " + invoiceNo);
             if (debt > 0 && customerId == null) throw new IllegalArgumentException("اختر الزبون عند البيع بالدين");
@@ -261,7 +278,7 @@ final class StoreDb extends SQLiteOpenHelper {
                 item.put("product_id", line.productId); item.put("quantity", line.quantity);
                 item.put("stock_quantity", baseQuantity); item.put("unit_cost", line.unitPrice); item.put("unit", purchaseUnit);
                 db.insertOrThrow("purchase_items", null, item);
-                adjustStock(db, line.productId, baseQuantity);
+                adjustStock(db, line.productId, baseQuantity, "شراء", invoiceNo);
                 double baseUnitCost = line.unitPrice / factor;
                 ContentValues price = new ContentValues(); price.put("purchase_price", baseUnitCost);
                 db.update("products", price, "id=?", new String[]{String.valueOf(line.productId)});
@@ -357,7 +374,7 @@ final class StoreDb extends SQLiteOpenHelper {
             double cashRefund = refund - debtReduction;
             ContentValues item = new ContentValues(); item.put("returned_quantity", returned + quantity);
             db.update("sale_items", item, "id=?", new String[]{String.valueOf(saleItemId)});
-            adjustStock(db, productId, stockReturn);
+            adjustStock(db, productId, stockReturn, "مرتجع بيع", "فاتورة " + saleId);
             if (debtReduction > 0) {
                 adjustBalance(db, "customers", customerId, -debtReduction);
                 accountEntry(db, "customer", customerId, "return_credit", -debtReduction, "مرتجع فاتورة " + saleId);
@@ -525,9 +542,17 @@ final class StoreDb extends SQLiteOpenHelper {
         }
     }
 
-    private void adjustStock(SQLiteDatabase db, long id, double delta) {
+    private void adjustStock(SQLiteDatabase db, long id, double delta, String kind, String reference) {
         db.execSQL("UPDATE products SET stock=stock+? WHERE id=?", new Object[]{delta, id});
+        Product updated = product(db, id);
+        inventoryMovement(db, id, kind, delta, updated.stock, reference);
         queueSync(db, "products", id, "upsert");
+    }
+
+    private void inventoryMovement(SQLiteDatabase db, long productId, String kind, double quantity, double stockAfter, String reference) {
+        ContentValues v = new ContentValues(); v.put("product_id", productId); v.put("kind", kind);
+        v.put("quantity", quantity); v.put("stock_after", stockAfter); v.put("reference", reference);
+        db.insertOrThrow("inventory_movements", null, v);
     }
 
     private void adjustBalance(SQLiteDatabase db, String table, long id, double delta) {

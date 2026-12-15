@@ -252,7 +252,8 @@ public final class MainActivity extends Activity {
     private void productDialog(StoreDb.Product p) {
         String details = "التصنيف: " + p.category + "\nالماركة: " + p.brand + "\nالكود: " + p.code +
                 "\nالكمية: " + p.stock + " " + p.unit + "\nسعر الشراء: " + p.purchasePrice +
-                "\nسعر البيع: " + p.salePrice + "\nأقل سعر: " + p.minPrice;
+                "\nسعر البيع: " + p.salePrice + "\nأقل سعر: " + p.minPrice +
+                "\n\n" + db.movementHistory(p.id);
         new AlertDialog.Builder(this).setTitle(p.name).setMessage(details)
                 .setPositiveButton("تعديل", (d, w) -> editProduct(p)).setNegativeButton("إغلاق", null).show();
     }
