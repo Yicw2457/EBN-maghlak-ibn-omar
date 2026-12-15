@@ -29,6 +29,12 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-35;google_apis;x86_64"
       - name: Run unit tests and assemble APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maghlak-ibn-omar-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Install and launch APK in Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -46,9 +52,3 @@ jobs:
             adb shell am start -n sd.ibnomar.maghlak/.MainActivity
             sleep 5
             adb shell pidof sd.ibnomar.maghlak
-      - uses: actions/upload-artifact@v4
-        with:
-          name: maghlak-ibn-omar-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
